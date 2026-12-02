@@ -69,7 +69,7 @@ input{flex:1 1 190px;min-width:0}
 <table><thead><tr><th>Fonte</th><th class="num">Coletadas</th><th class="num">No ar</th>
 <th class="num">Rascunho</th><th class="num esconde">Aproveitamento</th></tr></thead>
 <tbody id="tbFontes"></tbody></table>
-<div class="legenda"><span><b>No ar</b> predominante em Lages: o gargalo é a revisão, não a coleta.</span></div></div>
+<div class="legenda"><span id="legendaGargalo"></span></div></div>
 
 <div class="grade2">
 <div class="card"><h2>Por dia</h2><table><thead><tr><th>Dia</th><th class="num">Coletadas</th>
@@ -132,6 +132,9 @@ document.getElementById("tbFontes").innerHTML=D.fontes.map(function(f){
   '<div class="barra"><i style="width:'+Math.min(100,pc*4)+'%"></i></div></td></tr>';
 }).join("");
 
+document.getElementById("legendaGargalo").innerHTML =
+ "<b>O gargalo é a revisão, não a coleta:</b> das "+n(r.coletadas)+" matérias coletadas, "+
+ n(r.no_ar)+" foram ao ar e "+n(r.rascunho)+" seguem em rascunho aguardando a redação.";
 document.getElementById("tbDias").innerHTML=D.dias.map(function(x){
  return '<tr><td>'+dataBR(x.dia)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
   '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("");
