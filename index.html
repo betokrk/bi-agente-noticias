@@ -68,6 +68,33 @@ input{flex:1 1 190px;min-width:0}
 <div><h1>BI do Agente de Notícias</h1>
 <div class="sub" id="sub"></div></div></div></div>
 
+<div class="card" id="painelFiltros" style="padding:13px;margin-bottom:14px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+<div style="font-size:12px;font-weight:700;color:#cfdaeb">Filtrar</div>
+<div style="display:flex;gap:7px;flex-wrap:wrap">
+<button class="btn" data-ata="7" onclick="periodo(this,7)">7 dias</button>
+<button class="btn" data-ata="15" onclick="periodo(this,15)">15 dias</button>
+<button class="btn ativo" data-ata="0" onclick="periodo(this,0)">Tudo</button>
+<button class="btn" onclick="limparTudo()">Limpar</button>
+</div></div>
+<div class="filtros" style="margin:0">
+<label class="meta" style="display:flex;align-items:center;gap:5px">De<input type="date" id="fDe" onchange="aplicar()"></label>
+<label class="meta" style="display:flex;align-items:center;gap:5px">Até<input type="date" id="fAte" onchange="aplicar()"></label>
+<select id="gStatus" onchange="aplicar()"><option value="">Publicação: todas</option>
+<option value="publish">Só as que foram ao ar</option>
+<option value="draft">Só rascunhos</option>
+<option value="naoenviado">Só sem registro</option></select>
+<select id="gFonte" onchange="aplicar()"><option value="">Fonte: todas</option></select>
+<select id="gCidade" onchange="aplicar()"><option value="">Cidade: todas</option></select>
+<select id="gCat" onchange="aplicar()"><option value="">Categoria: todas</option></select>
+<select id="gDow" onchange="aplicar()"><option value="">Dia da semana: todos</option>
+<option value="1">segunda</option><option value="2">terça</option><option value="3">quarta</option>
+<option value="4">quinta</option><option value="5">sexta</option><option value="6">sábado</option>
+<option value="0">domingo</option></select>
+</div>
+<div class="mini" id="resumoFiltro" style="margin-top:9px"></div>
+</div>
+
 <div class="faixa" id="faixa"></div>
 
 <div class="filtros" style="margin-bottom:13px">
@@ -177,37 +204,216 @@ function n(v){return Number(v||0).toLocaleString("pt-BR");}
 function dataBR(iso){var p=String(iso||"").split("-");return p.length===3?p[2]+"/"+p[1]:'—';}
 
 var r=D.resumo;
-document.getElementById("sub").textContent="Atualizado em "+(D.gerado_em_br||"")+
- " · "+n(r.rodadas)+" rodadas · "+n(r.fontes)+" fontes ativas";
-document.getElementById("rodapeData").textContent="Dados de "+(D.gerado_em_br||"")+
- (C.medido_em?" · censo das fontes de "+C.medido_em.slice(8,10)+"/"+C.medido_em.slice(5,7):"");
-document.getElementById("faixa").innerHTML=
- '<div class="resumo"><div class="n">'+n(r.coletadas)+'</div><div class="r">matérias coletadas</div></div>'+
- '<div class="resumo"><div class="n ok">'+n(r.no_ar)+'</div><div class="r">foram ao ar</div></div>'+
- '<div class="resumo"><div class="n warn">'+n(r.rascunho)+'</div><div class="r">em rascunho</div></div>'+
- '<div class="resumo"><div class="n'+(r.aproveitamento>=50?" ok":(r.aproveitamento>0?" warn":" ruim"))+'">'+
-  String(r.aproveitamento).replace(".",",")+'%</div><div class="r">aproveitamento</div></div>'+
- '<div class="resumo"><div class="n">'+n(r.cidades)+'</div><div class="r">cidades</div></div>';
 
-document.getElementById("tbFontes").innerHTML=D.fontes.map(function(f){
- var pc=f.aproveitamento||0;
- return '<tr><td><b>'+esc(f.fonte)+'</b><div class="meta">'+esc((f.cidades||[]).join(" · "))+'</div></td>'+
-  '<td class="num">'+n(f.coletadas)+'</td><td class="num ok">'+n(f.no_ar)+'</td>'+
-  '<td class="num warn">'+n(f.rascunho)+'</td>'+
-  '<td class="num esconde">'+String(pc).replace(".",",")+'%'+
-  '<div class="barra"><i style="width:'+Math.min(100,pc*4)+'%"></i></div></td></tr>';
-}).join("");
+// ================= FILTRO GLOBAL =================
+// Um só filtro recalcula cartões, tabelas e listas — nada de número que não
+// obedeça ao que está selecionado.
+var FIL={de:"",ate:"",status:"",fonte:"",cidade:"",cat:"",dow:""};
 
-document.getElementById("legendaGargalo").innerHTML =
- "<b>O gargalo é a revisão, não a coleta:</b> das "+n(r.coletadas)+" matérias coletadas, "+
- n(r.no_ar)+" foram ao ar e "+n(r.rascunho)+" seguem em rascunho aguardando a redação.";
-document.getElementById("tbDias").innerHTML=D.dias.map(function(x){
- return '<tr><td>'+dataBR(x.dia)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
-  '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("");
-document.getElementById("tbCidades").innerHTML=D.cidades.map(function(x){
- return '<tr><td>'+esc(x.cidade)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
-  '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("");
+function dowDe(iso){
+ var p=String(iso||"").split("-");
+ if(p.length!==3) return "";
+ return String(new Date(+p[0],+p[1]-1,+p[2]).getDay());
+}
+function passa(m){
+ if(FIL.de && (!m.dia || m.dia<FIL.de)) return false;
+ if(FIL.ate && (!m.dia || m.dia>FIL.ate)) return false;
+ if(FIL.status==="publish" && m.status!=="publish") return false;
+ if(FIL.status==="draft" && m.status!=="draft") return false;
+ if(FIL.status==="naoenviado" && m.status!=="não enviado") return false;
+ if(FIL.fonte && m.fonte!==FIL.fonte) return false;
+ if(FIL.cidade && m.cidade!==FIL.cidade) return false;
+ if(FIL.cat && m.categoria!==FIL.cat) return false;
+ if(FIL.dow!=="" && dowDe(m.dia)!==FIL.dow) return false;
+ return true;
+}
+function temFiltro(){
+ return !!(FIL.de||FIL.ate||FIL.status||FIL.fonte||FIL.cidade||FIL.cat||(FIL.dow!==""));
+}
+function agregar(lista){
+ var fontes={},dias={},cidades={},cats={};
+ lista.forEach(function(m){
+  var f=fontes[m.fonte]=fontes[m.fonte]||{fonte:m.fonte,coletadas:0,no_ar:0,rascunho:0,cidades:{}};
+  f.coletadas++; f.cidades[m.cidade]=1;
+  if(m.status==="publish") f.no_ar++;
+  else if(m.status==="draft") f.rascunho++;
+  var d=dias[m.dia]=dias[m.dia]||{dia:m.dia,coletadas:0,no_ar:0};
+  d.coletadas++; if(m.status==="publish") d.no_ar++;
+  var c=cidades[m.cidade]=cidades[m.cidade]||{cidade:m.cidade,coletadas:0,no_ar:0};
+  c.coletadas++; if(m.status==="publish") c.no_ar++;
+  var k=cats[m.categoria]=cats[m.categoria]||{categoria:m.categoria,coletadas:0,no_ar:0};
+  k.coletadas++; if(m.status==="publish") k.no_ar++;
+ });
+ function arr(o,chave){return Object.keys(o).map(function(k){
+   var v=o[k]; v[chave]=k;
+   if(v.coletadas) v.aproveitamento=Math.round(1000*v.no_ar/v.coletadas)/10;
+   return v;}).sort(function(a,b){return b.coletadas-a.coletadas;});}
+ var ff=arr(fontes,"fonte");
+ ff.forEach(function(f){f.cidades=Object.keys(f.cidades).sort();});
+ var total=lista.length, noAr=lista.filter(function(m){return m.status==="publish";}).length;
+ return {fontes:ff, dias:arr(dias,"dia").sort(function(a,b){return a.dia<b.dia?-1:1;}),
+  cidades:arr(cidades,"cidade"), categorias:arr(cats,"categoria"),
+  resumo:{coletadas:total,no_ar:noAr,
+   rascunho:lista.filter(function(m){return m.status==="draft";}).length,
+   sem_registro:lista.filter(function(m){return m.status==="não enviado";}).length,
+   aproveitamento: total? Math.round(1000*noAr/total)/10 : 0,
+   fontes:ff.length, cidades:Object.keys(cidades).length,
+   rodadas:Object.keys(dias).length}};
+}
 
+function pintarTudo(){
+ var lista=(D.materias||[]).filter(passa);
+ var A=agregar(lista), rr=A.resumo;
+
+ // cartões do topo
+ document.getElementById("faixa").innerHTML=
+  '<div class="resumo"><div class="n">'+n(rr.coletadas)+'</div><div class="r">matérias coletadas</div></div>'+
+  '<div class="resumo"><div class="n ok">'+n(rr.no_ar)+'</div><div class="r">foram ao ar</div></div>'+
+  '<div class="resumo"><div class="n warn">'+n(rr.rascunho)+'</div><div class="r">em rascunho</div></div>'+
+  '<div class="resumo"><div class="n'+(rr.aproveitamento>=50?" ok":(rr.aproveitamento>0?" warn":" ruim"))+'">'+
+   String(rr.aproveitamento).replace(".",",")+'%</div><div class="r">aproveitamento</div></div>'+
+  '<div class="resumo"><div class="n">'+n(rr.cidades)+'</div><div class="r">cidades</div></div>';
+
+ // por fonte
+ document.getElementById("tbFontes").innerHTML=A.fontes.length? A.fontes.map(function(f){
+  var pc=f.aproveitamento||0;
+  return '<tr><td><b>'+esc(f.fonte)+'</b><div class="meta">'+esc((f.cidades||[]).join(" · "))+'</div></td>'+
+   '<td class="num">'+n(f.coletadas)+'</td><td class="num ok">'+n(f.no_ar)+'</td>'+
+   '<td class="num warn">'+n(f.rascunho)+'</td>'+
+   '<td class="num esconde">'+String(pc).replace(".",",")+'%'+
+   '<div class="barra"><i style="width:'+Math.min(100,pc*4)+'%"></i></div></td></tr>';
+ }).join("") : '<tr><td colspan="5" class="vazio">Nenhuma matéria com esse filtro.</td></tr>';
+
+ document.getElementById("legendaGargalo").innerHTML=
+  "<b>O gargalo é a revisão, não a coleta:</b> das "+n(rr.coletadas)+" matérias coletadas, "+
+  n(rr.no_ar)+" foram ao ar e "+n(rr.rascunho)+" seguem em rascunho aguardando a redação."+
+  (rr.sem_registro? " Há "+n(rr.sem_registro)+" sem registro no WordPress." : "");
+
+ // por dia / cidade / categoria
+ document.getElementById("tbDias").innerHTML=A.dias.length? A.dias.slice().reverse().map(function(x){
+  return '<tr><td>'+dataBR(x.dia)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
+   '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("")
+  : '<tr><td colspan="3" class="vazio">—</td></tr>';
+ document.getElementById("tbCidades").innerHTML=A.cidades.length? A.cidades.map(function(x){
+  return '<tr><td>'+esc(x.cidade)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
+   '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("")
+  : '<tr><td colspan="3" class="vazio">—</td></tr>';
+ var terc=document.getElementById("tbCats");
+ if(terc) terc.innerHTML=A.categorias.length? A.categorias.map(function(x){
+  return '<tr><td>'+esc(x.categoria)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
+   '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("")
+  : '<tr><td colspan="3" class="vazio">—</td></tr>';
+
+ // texto do filtro
+ var partes=[];
+ if(FIL.de) partes.push("de "+dataBR(FIL.de));
+ if(FIL.ate) partes.push("até "+dataBR(FIL.ate));
+ if(FIL.status) partes.push({publish:"só as que foram ao ar",draft:"só rascunhos",
+   naoenviado:"só sem registro"}[FIL.status]);
+ if(FIL.fonte) partes.push("fonte "+FIL.fonte);
+ if(FIL.cidade) partes.push("cidade "+FIL.cidade);
+ if(FIL.cat) partes.push("categoria "+FIL.cat);
+ if(FIL.dow!=="") partes.push(["domingo","segunda","terça","quarta","quinta","sexta","sábado"][+FIL.dow]);
+ document.getElementById("resumoFiltro").innerHTML= partes.length
+  ? "<b>"+n(rr.coletadas)+" matérias</b> · "+n(rr.no_ar)+" no ar · "+n(rr.rascunho)+
+    " em rascunho — filtro: "+esc(partes.join(" · "))+
+    ' <a href="#" onclick="limparTudo();return false" style="color:#58a6ff">limpar</a>'
+  : "Mostrando <b>tudo</b>: "+n(rr.coletadas)+" matérias, "+n(rr.no_ar)+" no ar.";
+
+ renderMaterias(lista);
+ renderPublicadas();
+ renderClube();
+ pintarCruzamento(rr);
+ // os KPIs das abas 2 e 3 também obedecem ao período
+ pintarPainelPublicado();
+}
+
+function seloServ(s){
+ if(s==="publish") return '<span class="selo ar">NO AR</span>';
+ if(s==="draft") return '<span class="selo ra">RASCUNHO</span>';
+ return '<span class="selo nv">SEM REGISTRO</span>';
+}
+
+function renderMaterias(lista){
+ var el=document.getElementById("lista");
+ if(!lista.length){el.innerHTML='<div class="vazio">Nenhuma matéria com esse filtro.</div>';
+  document.getElementById("contador").textContent="0 matérias"; return;}
+ var vis=lista.slice(0,300);
+ el.innerHTML='<table><thead><tr><th class="esconde">Rodada</th><th>Matéria</th>'+
+  '<th class="esconde">Cidade</th><th class="esconde">Categoria</th><th>Fonte</th><th>Status</th></tr></thead><tbody>'+
+  vis.map(function(m){
+   var tit=m.link? '<a href="'+esc(m.link)+'" target="_blank" rel="noopener">'+esc(m.titulo)+'</a>' : esc(m.titulo);
+   return '<tr><td class="num esconde">'+dataBR(m.dia)+' '+esc(m.hora)+'</td>'+
+    '<td><div class="tit">'+tit+'</div><div class="meta">'+dataBR(m.dia)+' '+esc(m.hora)+' · '+
+    esc(m.cidade)+' · '+esc(m.categoria)+'</div></td>'+
+    '<td class="esconde">'+esc(m.cidade)+'</td><td class="esconde">'+esc(m.categoria)+'</td>'+
+    '<td class="meta">'+esc(m.fonte)+'</td><td>'+seloServ(m.status)+'</td></tr>';
+  }).join("")+'</tbody></table>';
+ document.getElementById("contador").textContent=
+  "Mostrando "+vis.length+" de "+lista.length+" matérias"+(lista.length>vis.length?" (refine o filtro para ver o resto)":"");
+}
+
+function aplicar(){
+ FIL.de=document.getElementById("fDe").value;
+ FIL.ate=document.getElementById("fAte").value;
+ FIL.status=document.getElementById("gStatus").value;
+ FIL.fonte=document.getElementById("gFonte").value;
+ FIL.cidade=document.getElementById("gCidade").value;
+ FIL.cat=document.getElementById("gCat").value;
+ FIL.dow=document.getElementById("gDow")?document.getElementById("gDow").value:"";
+ pintarTudo();
+}
+function periodo(btn,dias){
+ document.querySelectorAll("[data-ata]").forEach(function(b){b.classList.remove("ativo");});
+ btn.classList.add("ativo");
+ if(!dias){document.getElementById("fDe").value="";document.getElementById("fAte").value="";}
+ else{
+  var hoje=null;
+  (D.materias||[]).forEach(function(m){ if(!hoje||m.dia>hoje) hoje=m.dia; });
+  if(!hoje) hoje=new Date().toISOString().slice(0,10);
+  var p=hoje.split("-"); var d=new Date(+p[0],+p[1]-1,+p[2]);
+  d.setDate(d.getDate()-(dias-1));
+  var ini=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  document.getElementById("fDe").value=ini;
+  document.getElementById("fAte").value=hoje;
+ }
+ aplicar();
+}
+function limparTudo(){
+ ["fDe","fAte"].forEach(function(k){var e=document.getElementById(id_(k));if(e)e.value="";});
+ document.getElementById("gStatus").value="";
+ document.getElementById("gFonte").value="";
+ document.getElementById("gCidade").value="";
+ document.getElementById("gCat").value="";
+ var gd=document.getElementById("gDow"); if(gd) gd.value="";
+ document.querySelectorAll("[data-ata]").forEach(function(b){b.classList.remove("ativo");});
+ var tudo=document.querySelector('[data-ata="0"]'); if(tudo) tudo.classList.add("ativo");
+ aplicar();
+}
+function id_(x){return x;}
+
+// preenche os seletores com o que existe de verdade nos dados
+(function(){
+ var fs={},cs={},ks={};
+ (D.materias||[]).forEach(function(m){fs[m.fonte]=1;cs[m.cidade]=1;ks[m.categoria]=1;});
+ function encher(id,obj,rotulo){
+  var el=document.getElementById(id); if(!el) return;
+  Object.keys(obj).sort().forEach(function(k){
+   var o=document.createElement("option"); o.value=k; o.textContent=k; el.appendChild(o);});
+ }
+ encher("gFonte",fs); encher("gCidade",cs); encher("gCat",ks);
+ var gd=document.getElementById("gDow");
+ if(gd){ gd.id="gDow"; FIL.dow=""; }
+})();
+
+// mantém os outros dois filtros locais (listas das abas 2 e 3)
+var selF={value:""}, selC={value:""};
+function filtroPublicada(m,origem,busca){
+ if(origem==="agente" && !m.agente) return false;
+ if(origem==="redacao" && m.agente) return false;
+ if(busca && m.titulo.toLowerCase().indexOf(busca)<0) return false;
+ return true;
+}
 // ---- censo das fontes oficiais
 var FONTES_CENSO = C.fontes||[];
 var pf=FONTES_CENSO.filter(function(x){return x.tipo==="prefeitura";});
@@ -241,40 +447,6 @@ function fCenso(btn,tipo){
    return '<tr><td><b>'+esc(x.nome)+'</b>'+emUso+extra+'</td><td class="meta">'+canal+'</td>'+
     '<td class="num">'+(x.abre?n(x.itens):"—")+'</td>'+
     '<td class="num esconde meta">'+(x.mais_novo||"—")+'</td><td>'+sit+'</td></tr>';
-  }).join("")+'</tbody></table>';
-}
-
-var selF=document.getElementById("fFonte"), selC=document.getElementById("fCidade");
-D.fontes.forEach(function(f){var o=document.createElement("option");o.value=f.fonte;o.textContent=f.fonte;selF.appendChild(o);});
-D.cidades.forEach(function(c){var o=document.createElement("option");o.value=c.cidade;o.textContent=c.cidade;selC.appendChild(o);});
-
-function seloServ(s){
- if(s==="publish") return '<span class="selo ar">NO AR</span>';
- if(s==="draft") return '<span class="selo ra">RASCUNHO</span>';
- return '<span class="selo nv">SEM REGISTRO</span>';
-}
-function filtrar(){
- var q=document.getElementById("busca").value.toLowerCase();
- var fs=document.getElementById("fStatus").value, ff=selF.value, fc=selC.value;
- var out=D.materias.filter(function(m){
-  if(fs && m.status!==fs) return false;
-  if(ff && m.fonte!==ff) return false;
-  if(fc && m.cidade!==fc) return false;
-  if(q && !(m.titulo.toLowerCase().indexOf(q)>=0 || m.fonte.toLowerCase().indexOf(q)>=0
-        || m.cidade.toLowerCase().indexOf(q)>=0)) return false;
-  return true;
- });
- document.getElementById("contador").textContent=n(out.length)+" de "+n(D.materias.length)+" matérias";
- if(!out.length){document.getElementById("lista").innerHTML='<div class="vazio">Nenhuma matéria com esse filtro.</div>';return;}
- document.getElementById("lista").innerHTML='<table><thead><tr><th class="esconde">Rodada</th>'+
-  '<th>Matéria</th><th class="esconde">Cidade</th><th class="esconde">Categoria</th>'+
-  '<th>Fonte</th><th>Status</th></tr></thead><tbody>'+
-  out.map(function(m){
-   var tit=m.link? '<a href="'+esc(m.link)+'" target="_blank" rel="noopener">'+esc(m.titulo)+'</a>' : esc(m.titulo);
-   return '<tr><td class="num esconde">'+dataBR(m.dia)+' '+esc(m.hora)+'</td>'+
-    '<td><div class="tit">'+tit+'</div><div class="meta">'+dataBR(m.dia)+' '+esc(m.hora)+' · '+esc(m.cidade)+' · '+esc(m.categoria)+'</div></td>'+
-    '<td class="esconde">'+esc(m.cidade)+'</td><td class="esconde">'+esc(m.categoria)+'</td>'+
-    '<td class="meta">'+esc(m.fonte)+'</td><td>'+seloServ(m.status)+'</td></tr>';
   }).join("")+'</tbody></table>';
 }
 
@@ -315,7 +487,52 @@ function tabelaDist(faixas, semana){
 
 // ---------- SCC10
 var S=P.scc10;
-if(S){
+function pintarPainelPublicado(){
+ var recorte=(P.materias_scc10||[]).filter(function(m){
+  if(FIL.de && m.dia<FIL.de) return false;
+  if(FIL.ate && m.dia>FIL.ate) return false;
+  return true;});
+ var noPeriodo=temFiltro();
+ if(noPeriodo){
+  S=recalcularPublicado(recorte,"SCC10 inteiro",P.scc10);
+ }else{ S=P.scc10; }
+ pintarScc10(S);
+ pintarClube(noPeriodo? recalcularPublicado(
+   (P.materias_clube||[]).filter(function(m){
+     if(FIL.de && m.dia<FIL.de) return false;
+     if(FIL.ate && m.dia>FIL.ate) return false;
+     return true;}),"Rádio Clube",P.clube) : P.clube);
+}
+function recalcularPublicado(lista,rotulo,base){
+ if(!base) return null;
+ var dias={},faixas={},semana={},semNome=["seg","ter","qua","qui","sex","sáb","dom"];
+ lista.forEach(function(m){
+  dias[m.dia]=(dias[m.dia]||0)+1;
+  var h=parseInt(m.hora,10);
+  if(!isNaN(h)){var f=h<6?"00–05":h<12?"06–11":h<18?"12–17":"18–23";faixas[f]=(faixas[f]||0)+1;}
+  var p=m.dia.split("-");
+  if(p.length===3){var d=new Date(+p[0],+p[1]-1,+p[2]);semana[semNome[d.getDay()===0?6:d.getDay()-1]]=1;}
+ });
+ var chaves=Object.keys(dias).sort();
+ var uteis=chaves.filter(function(k){var p=k.split("-");
+   var d=new Date(+p[0],+p[1]-1,+p[2]);return d.getDay()!==0&&d.getDay()!==6;});
+ var nAg=lista.filter(function(m){return m.agente;}).length;
+ return {
+  rotulo:rotulo, publicadas:lista.length,
+  periodo:{de:chaves[0]||"—",ate:chaves[chaves.length-1]||"—",dias:chaves.length},
+  media_dia: chaves.length? Math.round(10*lista.length/chaves.length)/10 : 0,
+  media_dia_util: uteis.length? Math.round(10*uteis.reduce(function(a,k){return a+dias[k];},0)/uteis.length)/10 : 0,
+  por_dia: chaves.map(function(k){return {dia:k,n:dias[k]};}),
+  faixas: ["00–05","06–11","12–17","18–23"].filter(function(k){return faixas[k];})
+    .map(function(k){return {faixa:k,n:faixas[k]};}),
+  semana: semNome.filter(function(k){return semana[k];}).map(function(k){return {dia:k,n:1};}),
+  do_agente:nAg, da_redacao:lista.length-nAg,
+  pct_agente: lista.length? Math.round(1000*nAg/lista.length)/10 : 0,
+  titulos_repetidos:0, dias_vazios:[], palavras: lista.map(function(m){return m.palavras;})
+ };
+}
+function pintarScc10(S){
+ if(!S) return;
  document.getElementById("explScc10").innerHTML =
   "Todo post publicado no site entre "+dataBR(S.periodo.de)+" e "+dataBR(S.periodo.ate)+
   " ("+S.periodo.dias+" dias). <b>Do agente</b> = matéria que o agente de notícias criou e a redação publicou. "+
@@ -340,8 +557,9 @@ if(S){
 
 // ---------- Rádio Clube
 var Cc=P.clube;
-if(Cc){
- var pw=(P.materias_clube||[]).map(function(m){return m.palavras;}).filter(function(x){return x>0;});
+function pintarClube(Cc){
+ if(!Cc) return;
+ var pw=(Cc.palavras||(P.materias_clube||[]).map(function(m){return m.palavras;})).filter(function(x){return x>0;});
  pw.sort(function(a,b){return a-b;});
  var mediana=pw.length?pw[Math.floor(pw.length/2)]:0;
  var curtas=pw.filter(function(x){return x<200;}).length;
@@ -369,6 +587,7 @@ if(Cc){
   "<br><b>Fatia do agente:</b> "+String(Cc.pct_agente).replace(".",",")+"% ("+n(Cc.do_agente)+
   " de "+n(Cc.publicadas)+") — a aba é abastecida quase toda pela redação.";
 }
+if(Cc) pintarClube(Cc);
 
 // ---------- listas de publicadas
 var QTDE_P=60, mostrandoP=QTDE_P;
@@ -383,6 +602,8 @@ function renderPublicadas(){
  var q=document.getElementById("buscaP").value.toLowerCase();
  var o=document.getElementById("fPOrigem").value;
  var lista=(P.materias_scc10||[]).filter(function(m){
+  if(FIL.de && m.dia<FIL.de) return false;
+  if(FIL.ate && m.dia>FIL.ate) return false;
   if(o==="agente" && !m.agente) return false;
   if(o==="redacao" && m.agente) return false;
   if(q && m.titulo.toLowerCase().indexOf(q)<0) return false;
@@ -411,6 +632,8 @@ function renderClube(){
  var q=document.getElementById("buscaC").value.toLowerCase();
  var o=document.getElementById("fCOrigem").value;
  var lista=(P.materias_clube||[]).filter(function(m){
+  if(FIL.de && m.dia<FIL.de) return false;
+  if(FIL.ate && m.dia>FIL.ate) return false;
   if(o==="agente" && !m.agente) return false;
   if(o==="redacao" && m.agente) return false;
   if(q && m.titulo.toLowerCase().indexOf(q)<0) return false;
@@ -425,11 +648,11 @@ function renderClube(){
 function filtrarClube(){mostrandoC=60;renderClube();}
 
 // ---------- cruzamento: produzido x publicado
-(function(){
- var R=D.resumo, S=P.scc10;
- if(!S) return;
+function pintarCruzamento(R){
+ var S=P.scc10;
+ if(!S || !document.getElementById("cruzamento")) return;
  var emRascunho=R.rascunho||0, noAr=R.no_ar||0;
- var semReg=(D.materias||[]).filter(function(m){return m.status==="não enviado";}).length;
+ var semReg=R.sem_registro||0;
  var total=R.coletadas||(emRascunho+noAr+semReg);
  var pct=total? Math.round(1000*noAr/total)/10 : 0;
  // quantas publicações da redação existem por cada matéria do agente publicada
@@ -447,9 +670,7 @@ function filtrarClube(){mostrandoC=60;renderClube();}
   '</b> matérias próprias. Ou seja: para cada matéria do agente que chega ao site, a redação publica <b>'+
   porAgente+'</b>. Não falta pauta nem texto pronto — falta alguém abrir os '+n(emRascunho)+
   ' rascunhos e publicar.'+(semReg? ' (As '+n(semReg)+' "sem registro" são matérias coletadas cujo post não foi localizado no WordPress — não entram como publicadas.)':'')+'</div>';
-})();
-
-renderPublicadas(); renderClube();
+}
 
 // link direto: ?aba=clube | ?aba=agente | ?aba=scc10
 try{
@@ -457,5 +678,5 @@ try{
  if(pedida && ["agente","scc10","clube"].indexOf(pedida)>=0) abaPorNome(pedida);
 }catch(e){}
 fCenso(document.querySelector('[data-tipo=""]'),'');
-filtrar();
+pintarTudo();
 </script></body></html>
