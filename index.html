@@ -98,12 +98,12 @@ input{flex:1 1 190px;min-width:0}
 <div class="faixa" id="faixa"></div>
 
 <div class="filtros" style="margin-bottom:13px">
-<button class="btn" data-aba="agente" onclick="aba(this,'agente')">Agente de Notícias</button>
-<button class="btn ativo" data-aba="scc10" onclick="aba(this,'scc10')">Publicado no SCC10</button>
+<button class="btn ativo" data-aba="agente" onclick="aba(this,'agente')">Agente de Notícias</button>
+<button class="btn" data-aba="scc10" onclick="aba(this,'scc10')">Publicado no SCC10</button>
 <button class="btn" data-aba="clube" onclick="aba(this,'clube')">Aba Rádio Clube</button>
 </div>
 
-<div id="aba-agente" style="display:none">
+<div id="aba-agente">
 
 <div class="card"><h2>O que foi coletado e se foi ao ar</h2>
 <p class="expl">Cada linha é uma matéria que o agente coletou numa rodada. “No ar” = publicada no site.
@@ -120,6 +120,12 @@ input{flex:1 1 190px;min-width:0}
 <th class="num">No ar</th></tr></thead><tbody id="tbCidades"></tbody></table></div>
 </div>
 
+<div class="card"><h2>Por categoria</h2>
+<p class="expl">A categoria é escolhida pelo agente ao montar a matéria. Serve para ver onde ele
+acerta e onde concentra esforço.</p>
+<table><thead><tr><th>Categoria</th><th class="num">Coletadas</th><th class="num">No ar</th>
+<th class="num esconde">Aproveitamento</th></tr></thead><tbody id="tbCats"></tbody></table></div>
+
 <div class="card"><h2>Mapa das fontes oficiais — as 18 prefeituras e as 18 câmaras</h2>
 <p class="expl" id="explCenso"></p>
 <div class="filtros">
@@ -131,19 +137,12 @@ input{flex:1 1 190px;min-width:0}
 <div id="tbCenso"></div></div>
 
 <div class="card"><h2>Matérias — busca e filtro</h2>
-<div class="filtros">
-<input id="busca" placeholder="buscar no título, fonte ou cidade…" oninput="filtrar()">
-<select id="fStatus" onchange="filtrar()"><option value="">Todos os status</option>
-<option value="publish">No ar</option><option value="draft">Rascunho</option>
-<option value="não enviado">Sem registro</option></select>
-<select id="fFonte" onchange="filtrar()"><option value="">Todas as fontes</option></select>
-<select id="fCidade" onchange="filtrar()"><option value="">Todas as cidades</option></select>
-</div>
+<p class="expl">A busca e o filtro ficam na barra <b>Filtrar</b>, no topo — ela vale para esta aba e para as outras duas.</p>
 <div id="lista"></div>
 <div id="contador" class="meta" style="margin-top:10px"></div></div>
 </div><!-- /aba-agente -->
 
-<div id="aba-scc10">
+<div id="aba-scc10" style="display:none">
 <div class="card"><h2>O que o SCC10 publicou — últimos 30 dias</h2>
 <p class="expl" id="explScc10"></p>
 <div class="kpi" id="kpiScc10"></div>
@@ -300,8 +299,11 @@ function pintarTudo(){
   : '<tr><td colspan="3" class="vazio">—</td></tr>';
  var terc=document.getElementById("tbCats");
  if(terc) terc.innerHTML=A.categorias.length? A.categorias.map(function(x){
+  var pc=x.aproveitamento||0;
   return '<tr><td>'+esc(x.categoria)+'</td><td class="num">'+n(x.coletadas)+'</td>'+
-   '<td class="num ok">'+n(x.no_ar)+'</td></tr>';}).join("")
+   '<td class="num ok">'+n(x.no_ar)+'</td>'+
+   '<td class="num esconde">'+String(pc).replace(".",",")+'%'+
+   '<div class="barra"><i style="width:'+Math.min(100,pc*4)+'%"></i></div></td></tr>';}).join("")
   : '<tr><td colspan="3" class="vazio">—</td></tr>';
 
  // texto do filtro
@@ -452,7 +454,7 @@ function fCenso(btn,tipo){
 
 // ============ ABAS ============
 var P = B.publicado || {};
-var _abaAtual='scc10';
+var _abaAtual='agente';
 function abaPorNome(nome){
  var btn=document.querySelector('[data-aba="'+nome+'"]');
  if(btn) aba(btn,nome);
@@ -462,7 +464,10 @@ function aba(btn,nome){
  document.querySelectorAll("[data-aba]").forEach(function(b){b.classList.remove("ativo");});
  btn.classList.add("ativo");
  ["agente","scc10","clube"].forEach(function(k){
-  var el=document.getElementById("aba-"+k); if(el) el.style.display=(k===nome?"":"none");
+  var el=document.getElementById("aba-"+k); if(el){
+   if(k===nome){ el.style.display=""; el.removeAttribute("style"); el.style.display="block"; }
+   else el.style.display="none";
+  }
  });
 }
 function cartaoKPI(lista){
@@ -676,6 +681,7 @@ function pintarCruzamento(R){
 try{
  var pedida=(new URLSearchParams(location.search)).get("aba")||location.hash.replace("#","");
  if(pedida && ["agente","scc10","clube"].indexOf(pedida)>=0) abaPorNome(pedida);
+ else abaPorNome("agente");
 }catch(e){}
 fCenso(document.querySelector('[data-tipo=""]'),'');
 pintarTudo();
